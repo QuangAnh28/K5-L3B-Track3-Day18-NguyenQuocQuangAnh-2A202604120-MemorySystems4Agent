@@ -1,0 +1,7 @@
+B1 threshold=0.3 fresh recall=- Nơi ở hiện tại: Lào Cai
+.B1 threshold=0.7 fresh recall=- Nơi ở hiện tại: Huế
+.B2 ttl_days=0 reconfirm_day_5=False day_8='- Tên: An\n- Đồ uống yêu thích: trà sen'
+.B2 ttl_days=7 reconfirm_day_5=False day_8='- Tên: An'
+.B2 ttl_days=7 reconfirm_day_5=True day_8='- Tên: An\n- Đồ uống yêu thích: trà sen'
+.
+5 passed, 6 deselected in 0.71s

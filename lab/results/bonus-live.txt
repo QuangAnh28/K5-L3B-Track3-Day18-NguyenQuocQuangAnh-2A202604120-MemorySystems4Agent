@@ -1,0 +1,5 @@
+Provider=custom model=qwen2.5-0.5b-instruct
+offline BaselineAgent seconds=0.00 provider_input_tokens=[None, None] recall=0.0 answer='Chưa có thông tin để trả lời.'
+offline AdvancedAgent seconds=0.01 provider_input_tokens=[None, None] recall=1.0 answer='- Tên: Mina'
+live BaselineAgent seconds=4.02 provider_input_tokens=[35, 39] recall=0.0 answer='Tôi là Qwen, một mô hình ngôn ngữ lớn được tạo ra bởi Alibaba Cloud. Tôi không có tên riêng.'
+live AdvancedAgent seconds=1.37 provider_input_tokens=[53, 57] recall=1.0 answer='My name is Mina.'

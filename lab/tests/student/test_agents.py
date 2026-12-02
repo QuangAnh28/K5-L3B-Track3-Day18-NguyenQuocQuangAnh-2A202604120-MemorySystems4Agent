@@ -5,6 +5,7 @@ from agent_advanced import AdvancedAgent
 from agent_baseline import BaselineAgent
 from config import load_config
 from memory_store import CompactMemoryManager, UserProfileStore
+import pytest
 
 
 def make_config(tmp_path: Path):
@@ -59,3 +60,52 @@ def test_compact_reduces_prompt_load_on_long_thread(tmp_path: Path) -> None:
     assert advanced.compaction_count("long") > 0 == uncompressed.compaction_count("long")
     assert 0 < advanced.prompt_token_usage("long") < uncompressed.prompt_token_usage("long")
     assert advanced.prompt_token_usage("long") < base.prompt_token_usage("long")
+
+
+def test_compact_assistant_reference_survives():
+    manager = CompactMemoryManager(8, 1)
+    manager.append("support", "assistant", "Mã tham chiếu của đơn hàng là QK42.")
+    manager.append("support", "user", "Cảm ơn.")
+    ctx = manager.context("support")
+    assert ctx["compactions"] == 1 and "QK42" in ctx["summary"]
+    assert ctx["messages"] == [{"role": "user", "content": "Cảm ơn."}]
+
+
+def test_transient_location_and_joke_after_restart(tmp_path):
+    cfg = make_config(tmp_path)
+    agent = AdvancedAgent(cfg, True)
+    for text in ("Mình sống ở Huế. Mình làm giáo viên.", "Hôm nay mình ở Hà Nội để họp với nhóm.",
+                 "Mình làm bác sĩ, nói đùa thôi."):
+        agent.reply("mai", "old", text)
+    answer = AdvancedAgent(cfg, True).reply("mai", "fresh", "Mình sống ở đâu và làm nghề gì?")["response"]
+    assert "Huế" in answer and "giáo viên" in answer
+    assert "Hà Nội" not in answer and "bác sĩ" not in answer
+
+
+@pytest.mark.parametrize("threshold,expected", [(0.3, "Lào Cai"), (0.7, "Huế")])
+def test_bonus_confidence(tmp_path, threshold, expected):
+    cfg = replace(make_config(tmp_path), confidence_threshold=threshold)
+    agent = AdvancedAgent(cfg, True)
+    agent.reply("mai", "one", "Tôi sống ở Huế.")
+    agent.reply("mai", "one", "Tôi có thể chuyển đến Lào Cai.")
+    answer = AdvancedAgent(cfg, True).reply("mai", "two", "Tôi sống ở đâu?")["response"]
+    print(f"B1 threshold={threshold} fresh recall={answer}")
+    assert answer.endswith(expected)
+
+
+@pytest.mark.parametrize("days,refresh,remember", [(0, False, True), (7, False, False), (7, True, True)])
+def test_bonus_decay(tmp_path, monkeypatch, days, refresh, remember):
+    monkeypatch.setenv("LAB_PREFERENCE_TTL_DAYS", str(days))
+    cfg = make_config(tmp_path)
+    agent = AdvancedAgent(cfg, True)
+    agent.clock = lambda: 0
+    agent.reply("mai", "one", "Tôi tên là An. Đồ uống yêu thích là trà sen.")
+    if refresh:
+        agent.clock = lambda: 5 * 86400
+        agent.reply("mai", "five", "Đồ uống yêu thích là trà sen.")
+    restarted = AdvancedAgent(cfg, True)
+    restarted.clock = lambda: 8 * 86400
+    answer = restarted.reply("mai", "eight", "Tên mình và đồ uống yêu thích là gì?")["response"]
+    print(f"B2 ttl_days={days} reconfirm_day_5={refresh} day_8={answer!r}")
+    assert "An" in answer and ("trà sen" in answer) == remember
+    assert ("trà sen" in restarted.profile_store.read_text("mai")) == remember

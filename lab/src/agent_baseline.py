@@ -5,6 +5,7 @@ from typing import Any
 
 from config import LabConfig, load_config
 from memory_store import answer_from_context, estimate_tokens
+from model_provider import build_chat_model, message_text, input_tokens_from_usage
 
 
 @dataclass
@@ -19,24 +20,34 @@ class BaselineAgent:
         self.config = config or load_config()
         self.force_offline = force_offline
         self.sessions: dict[tuple[str, str], SessionState] = {}
+        self.model = self._maybe_build_langchain_agent()
 
     def reply(self, user_id: str, thread_id: str, message: str) -> dict[str, Any]:
-        return self._respond((user_id, thread_id), message)
+        return self._respond((user_id, thread_id), message, self.model)
 
     def _reply_offline(self, thread_id: str, message: str) -> dict[str, Any]:
         return self._respond(("", thread_id), message)
 
     def _maybe_build_langchain_agent(self):
+        if self.config.live_mode and not self.force_offline:
+            return build_chat_model(self.config.model)
         return None
 
-    def _respond(self, key: tuple[str, str], message: str) -> dict[str, Any]:
+    def _respond(self, key: tuple[str, str], message: str, model=None) -> dict[str, Any]:
         state = self.sessions.setdefault(key, SessionState())
-        state.messages.append({"role": "user", "content": message})
-        state.prompt_tokens_processed += sum(estimate_tokens(m["content"]) for m in state.messages)
-        response = answer_from_context(message, state.messages)
+        messages = [*state.messages, {"role": "user", "content": message}]
+        result = {}
+        if model is None:
+            response = answer_from_context(message, messages)
+        else:
+            reply = model.invoke(messages)
+            response = message_text(reply)
+            result["provider_input_tokens"] = input_tokens_from_usage([reply])
+        state.prompt_tokens_processed += sum(estimate_tokens(m["content"]) for m in messages)
+        state.messages = messages
         state.messages.append({"role": "assistant", "content": response})
         state.token_usage += estimate_tokens(message) + estimate_tokens(response)
-        return {"response": response}
+        return {"response": response, **result}
 
     def token_usage(self, thread_id: str) -> int:
         return sum(s.token_usage for (_, thread), s in self.sessions.items() if thread == thread_id)

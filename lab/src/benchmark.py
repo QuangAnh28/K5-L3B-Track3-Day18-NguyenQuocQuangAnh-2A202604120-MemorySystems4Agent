@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace, astuple
 import json
+import argparse
+from time import perf_counter
 from pathlib import Path
 from statistics import mean
 from tempfile import TemporaryDirectory
@@ -83,7 +85,31 @@ def format_rows(rows: list[BenchmarkRow]) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live-example", action="store_true",
+                        help="Compare offline and configured live agents on a synthetic recall task")
+    args = parser.parse_args()
     config = load_config(Path(__file__).resolve().parents[2])
+    if args.live_example:
+        if not config.live_mode:
+            parser.error("Configure a live provider and disable LAB_FORCE_OFFLINE for this example")
+        print(f"Provider={config.model.provider} model={config.model.model_name}")
+        for offline in (True, False):
+            for agent_type in (BaselineAgent, AdvancedAgent):
+                with TemporaryDirectory() as folder:
+                    cfg = replace(config, state_dir=Path(folder))
+                    agent = agent_type(cfg, force_offline=offline)
+                    started = perf_counter()
+                    learned = agent.reply("demo", "learn", "Tôi tên là Mina.")
+                    # A fresh instance and thread exercise durable memory.
+                    fresh = agent_type(cfg, force_offline=offline)
+                    recalled = fresh.reply("demo", "recall", "Tên mình là gì? What is my name?")
+                    inputs = [turn.get("provider_input_tokens") for turn in (learned, recalled)]
+                    print(f"{'offline' if offline else 'live'} {agent_type.__name__} "
+                          f"seconds={perf_counter()-started:.2f} provider_input_tokens={inputs} "
+                          f"recall={recall_points(recalled['response'], ['Mina'])} "
+                          f"answer={recalled['response']!r}")
+        return
     for name, filename in [("Standard", "conversations.json"),
                            ("Long-context stress", "advanced_long_context.json")]:
         data = load_conversations(config.data_dir / filename)

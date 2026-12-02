@@ -89,15 +89,30 @@ def is_question(sentence: str) -> bool:
 
 
 def extract_profile_updates(message: str) -> dict[str, str]:
+    return accepted_updates(message, 0.7)
+
+
+def accepted_updates(message: str, threshold: float) -> dict[str, str]:
+    """Filter each statement independently, before it can overwrite a stable value."""
+    if not 0 <= threshold <= 1:
+        raise ValueError("Confidence threshold must be in [0, 1]")
     facts = {}
-    for sentence in split_sentences(message):
-        if is_question(sentence) or re.search(r"câu đùa|mình đùa|^nếu |^ví dụ", sentence, re.I):
+    clauses = re.sub(r"[,;]\s*(?:nhưng\s+)?(?=(?:nghề (?:của|thật|hiện tại)|(?:mình|tôi|tớ) (?:vẫn |thực ra )))",
+                     ". ", message, flags=re.I)
+    for sentence in split_sentences(clauses):
+        if is_question(sentence) or re.search(r"\b(?:đùa|nói giỡn|nói chơi)\b|^nếu |^ví dụ", sentence, re.I):
             continue
+        tentative = re.search(r"\b(?:có lẽ|có thể|hình như|chắc là|dự định)\b", sentence, re.I)
+        if threshold > (0.4 if tentative else 1.0):
+            continue
+        sentence = re.sub(r"\b(?:có thể|dự định) (?:sẽ )?chuyển (?:đến|tới|về) ", "sống ở ", sentence, flags=re.I)
         sentence = sentence.rstrip(".!")
         for key, pattern in PATTERNS.items():
             match = re.search(pattern, sentence, re.I)
             if match:
                 value = match[1].strip()
+                if key == "location" and re.search(r"\b(?:đi họp|để họp|công tác|du lịch|dự họp)\b", sentence, re.I):
+                    continue
                 if key == "profession" and value.startswith(("việc ", "sạch ")):
                     continue
                 if key == "interests" and re.match(r"(?:tin|kiểu|cách) này\b", value, re.I):
@@ -155,6 +170,8 @@ def summarize_messages(messages: list[dict[str, str]], max_items: int = 6) -> st
             merge_facts(facts, updates)
             if not updates:
                 notes.append("• " + normalize_text(item["content"])[:64])
+        elif item["role"] == "assistant" and item["content"].strip():
+            notes.append("• Assistant: " + normalize_text(item["content"])[:100])
     recent_notes = list(dict.fromkeys(notes))[-max_items:] if max_items > 0 else []
     return "\n".join(filter(None, [render_facts(facts), *recent_notes]))
 

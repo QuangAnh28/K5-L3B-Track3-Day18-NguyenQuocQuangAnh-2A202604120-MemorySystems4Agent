@@ -39,7 +39,7 @@ class UserProfileStore:
 
     def read_text(self, user_id: str) -> str:
         path = self.path_for(user_id)
-        return path.read_text(encoding="utf-8") if path.exists() else ""
+        return path.read_bytes().decode("utf-8") if path.exists() else ""
 
     def write_text(self, user_id: str, content: str) -> Path:
         path = self.path_for(user_id)
@@ -68,7 +68,6 @@ class UserProfileStore:
 PERSON = r"(?:mình|tôi|tớ)"
 PATTERNS = {
     "name": rf"(?:{PERSON} tên (?:là )?|tên {PERSON} là )(.+?)(?:,| và |$)",
-    "location": rf"(?:{PERSON} (?:đang |vẫn |hiện |chuyển sang )?(?:sống |sinh sống )?(?:ở|tại) |hiện ở |nơi ở hiện tại là )(.+?)(?:,| và | chứ | trong | để | dù |$)",
     "profession": rf"(?:{PERSON} (?:đang )?làm (?:nghề )?|và đang làm |nghề(?: nghiệp)? (?:của {PERSON} |hiện tại |thì )?(?:vẫn )?là )(.+?)(?:,| cho | chứ |$)",
     "response_style": r"(?:muốn (?:bạn |câu |style )?trả lời |hãy trả lời |muốn câu trả lời )(.*)",
     "interests": rf"{PERSON} (?:vẫn |đang )?(?:quan tâm (?:nhiều )?(?:đến|tới)|thích) (.+)",
@@ -85,7 +84,32 @@ QUERY = {
 
 
 def is_question(sentence: str) -> bool:
-    return bool(re.search(r"\?|\bnhắc lại giúp|^(?:nhắc lại style|tóm tắt ngắn về|bạn có thể nhắc)|\b(?:là gì|ở đâu|tên gì|nghề gì|phải không)\b", sentence, re.I))
+    return bool(re.search(
+        r"\?|^(?:bạn (?:có thể )?|hãy )?(?:nhắc lại|nhớ lại|kiểm tra|xác nhận|nhớ giúp|cho biết).{0,35}\bxem\b"
+        r"|\bnhắc lại giúp|^(?:nhắc lại style|tóm tắt ngắn về|bạn có thể nhắc)"
+        r"|\b(?:là gì|ở đâu|tên gì|nghề gì|phải không)\b|(?: hay | hay là ).+không$",
+        sentence.rstrip(".!"), re.I))
+
+
+RESIDENCE = re.compile(
+    rf"(?:\b{PERSON}\s+(?:hiện |vẫn |đang |đã )?|^(?:(?:còn )?(?:bây giờ|giờ|nay|hiện tại) |hiện ))"
+    r"(?:chuyển (?:sang |đến |về |tới ))?(?:sinh sống |sống )?(?:ở|tại) (.+)"
+    r"|(?:nơi ở hiện tại là |\b(?:mình|tôi|tớ) (?:đã |vừa )?chuyển (?:đến|về|tới) )(.+)", re.I)
+VISIT = re.compile(
+    r"\b(?:đi họp|để họp|công tác|du lịch|dự họp|gặp khách|gặp đối tác|tham quan|ghé thăm)\b"
+    r"|\b(?:\d+|một|hai|ba|vài|mấy) (?:ngày|đêm|tuần)(?!\s+(?:nay|rồi))\b", re.I)
+
+
+def residence_update(sentence: str) -> str | None:
+    result = None
+    for clause in re.split(r"\s*[,;]\s*(?:nhưng\s+)?|\s+(?:nhưng|chứ|dù)\s+", sentence, flags=re.I):
+        match = RESIDENCE.search(clause)
+        if match and not VISIT.search(clause):
+            value = match[1] or match[2]
+            value = re.split(r"\s+(?:và|trong|để)\s+", value, maxsplit=1, flags=re.I)[0]
+            if not re.search(r"\b(?:hay|hoặc)\b", value, re.I):
+                result = value.strip()
+    return result
 
 
 def extract_profile_updates(message: str) -> dict[str, str]:
@@ -107,12 +131,13 @@ def accepted_updates(message: str, threshold: float) -> dict[str, str]:
             continue
         sentence = re.sub(r"\b(?:có thể|dự định) (?:sẽ )?chuyển (?:đến|tới|về) ", "sống ở ", sentence, flags=re.I)
         sentence = sentence.rstrip(".!")
+        residence = residence_update(sentence)
+        if residence:
+            facts["location"] = residence
         for key, pattern in PATTERNS.items():
             match = re.search(pattern, sentence, re.I)
             if match:
                 value = match[1].strip()
-                if key == "location" and re.search(r"\b(?:đi họp|để họp|công tác|du lịch|dự họp)\b", sentence, re.I):
-                    continue
                 if key == "profession" and value.startswith(("việc ", "sạch ")):
                     continue
                 if key == "interests" and re.match(r"(?:tin|kiểu|cách) này\b", value, re.I):
@@ -186,7 +211,7 @@ class CompactMemoryManager:
         ctx = self.state.setdefault(thread_id, self.context(thread_id))
         messages = ctx["messages"]
         messages.append({"role": role, "content": content})
-        split = len(messages) - max(1, self.keep_messages)
+        split = len(messages) - max(0, self.keep_messages)
         size = estimate_tokens(ctx["summary"]) + sum(estimate_tokens(m["content"]) for m in messages)
         if split > 0 and size > self.threshold_tokens:
             previous = {"role": "summary", "content": ctx["summary"]}

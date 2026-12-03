@@ -4,7 +4,7 @@ from pathlib import Path
 from agent_advanced import AdvancedAgent
 from agent_baseline import BaselineAgent
 from config import load_config
-from memory_store import CompactMemoryManager, UserProfileStore
+from memory_store import CompactMemoryManager, UserProfileStore, estimate_tokens
 import pytest
 
 
@@ -21,6 +21,42 @@ def test_user_markdown_read_write_edit(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == "Hạ Long / Hà Giang"
     assert not store.edit_text("mai", "Oslo", "Lima")
     assert store.read_text("Mai") == ""
+
+
+def test_profile_preserves_line_endings(tmp_path):
+    store = UserProfileStore(tmp_path)
+    block = "Tên\r\nNơi ở"
+    original = block + "\n" + block
+    path = store.write_text("mai", original)
+    assert store.read_text("mai") == original
+    assert store.edit_text("mai", block, "Tên mới")
+    assert path.read_bytes() == ("Tên mới\n" + block).encode()
+
+
+def test_zero_recent_preserves_current_prompt(tmp_path):
+    cfg = replace(make_config(tmp_path), compact_keep_messages=0, compact_threshold_tokens=1)
+    agent = AdvancedAgent(cfg, True)
+    question = "Bạn có thể nhắc lại tên mình không?"
+    agent.reply("mai", "long", question)
+    ctx = agent.compact_memory.context(agent._session_key("mai", "long"))
+    assert ctx["messages"] == [] and question in ctx["summary"]
+    assert agent.prompt_token_usage("long") == estimate_tokens(question)
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    ("Mình không còn sống ở Huế nữa, giờ sống ở Đà Lạt.", "Đà Lạt"),
+    ("Tôi ở Huế, nhưng nay sống tại Bắc Ninh.", "Bắc Ninh"),
+    ("Bạn nhớ giúp mình xem mình ở Hà Nội hay Huế nhé.", "Huế"),
+    ("Mình ở Hà Nội hai ngày để gặp khách hàng.", "Huế"),
+    ("Mình ở Hải Phòng vài đêm.", "Huế"),
+])
+def test_residence_after_restart(tmp_path, message, expected):
+    cfg = make_config(tmp_path)
+    agent = AdvancedAgent(cfg, True)
+    agent.reply("mai", "first", "Mình đang sống ở Huế.")
+    agent.reply("mai", "first", message)
+    restarted = AdvancedAgent(cfg, True)
+    assert restarted.reply("mai", "fresh", "Mình sống ở đâu?")["response"] == f"- Nơi ở hiện tại: {expected}"
 
 
 def test_compact_trigger(tmp_path: Path) -> None:

@@ -80,21 +80,28 @@ class AdvancedAgent:
         # Stage a single thread so an unavailable provider cannot leave a half-turn.
         staged = CompactMemoryManager(manager.threshold_tokens, manager.keep_messages,
                                       {session: deepcopy(manager.context(session))})
-        staged.append(session, "user", message)
         ctx = staged.context(session)
+        if staged.keep_messages > 0:
+            staged.append(session, "user", message)
+            prompt_messages = ctx["messages"]
+        else:
+            # The current question must reach the model in full, even with zero retained messages.
+            prompt_messages = [*ctx["messages"], {"role": "user", "content": message}]
         prompt_size = estimate_tokens(profile) + estimate_tokens(ctx["summary"])
-        prompt_size += sum(estimate_tokens(m["content"]) for m in ctx["messages"])
+        prompt_size += sum(estimate_tokens(m["content"]) for m in prompt_messages)
         result = {}
         if model is None:
-            response = answer_from_context(message, ctx["messages"], ctx["summary"], profile)
+            response = answer_from_context(message, prompt_messages, ctx["summary"], profile)
         else:
             system = ("Answer briefly using the current user profile, then thread history. "
                       "If the information is missing, say so.\nProfile:\n" + profile
                       + "\nEarlier thread summary:\n" + ctx["summary"])
-            reply = model.invoke([{"role": "system", "content": system}, *ctx["messages"]])
+            reply = model.invoke([{"role": "system", "content": system}, *prompt_messages])
             response = message_text(reply)
             result["provider_input_tokens"] = input_tokens_from_usage([reply])
             prompt_size += estimate_tokens(system) - estimate_tokens(profile) - estimate_tokens(ctx["summary"])
+        if staged.keep_messages <= 0:
+            staged.append(session, "user", message)
         staged.append(session, "assistant", response)
         if disk != stored:
             self.profile_store.write_text(user_id, disk)

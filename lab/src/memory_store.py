@@ -84,11 +84,16 @@ QUERY = {
 
 
 def is_question(sentence: str) -> bool:
+    text = sentence.strip().rstrip(".!").strip()
+    # Vietnamese yes/no questions often omit the final question mark in chat.
+    if re.search(r"\b(?:không|chưa)(?: (?:nhỉ|vậy|ạ|nhé))?$", text, re.I):
+        if re.search(r"\b(?:có|liệu|bạn (?:còn )?(?:nhớ|biết))\b", text, re.I):
+            return True
     return bool(re.search(
         r"\?|^(?:bạn (?:có thể )?|hãy )?(?:nhắc lại|nhớ lại|kiểm tra|xác nhận|nhớ giúp|cho biết).{0,35}\bxem\b"
         r"|\bnhắc lại giúp|^(?:nhắc lại style|tóm tắt ngắn về|bạn có thể nhắc)"
-        r"|\b(?:là gì|ở đâu|tên gì|nghề gì|phải không)\b|(?: hay | hay là ).+không$",
-        sentence.rstrip(".!"), re.I))
+        r"|\b(?:là gì|ở đâu|tên gì|nghề gì|(?:đúng|phải) không)\b|(?: hay | hay là ).+không$",
+        text, re.I))
 
 
 RESIDENCE = re.compile(
@@ -98,17 +103,27 @@ RESIDENCE = re.compile(
 VISIT = re.compile(
     r"\b(?:đi họp|để họp|công tác|du lịch|dự họp|gặp khách|gặp đối tác|tham quan|ghé thăm)\b"
     r"|\b(?:\d+|một|hai|ba|vài|mấy) (?:ngày|đêm|tuần)(?!\s+(?:nay|rồi))\b", re.I)
+TEMPORARY_CONTEXT = re.compile(
+    r"\b(?:(?:hôm|sáng|trưa|chiều|tối|tuần) (?:nay|qua)|cuối tuần|tạm thời|để|tham dự)\b", re.I)
+PAST_RESIDENCE = re.compile(r"\b(?:trước đây|trước kia|ngày xưa|hồi trước|đã từng|từng sống)\b", re.I)
 
 
 def residence_update(sentence: str) -> str | None:
     result = None
+    # Keep purpose phrases attached to the location they qualify, including after a comma.
+    sentence = re.sub(r",\s*(?=để\b)", " ", sentence, flags=re.I)
     for clause in re.split(r"\s*[,;]\s*(?:nhưng\s+)?|\s+(?:nhưng|chứ|dù)\s+", sentence, flags=re.I):
         match = RESIDENCE.search(clause)
-        if match and not VISIT.search(clause):
-            value = match[1] or match[2]
-            value = re.split(r"\s+(?:và|trong|để)\s+", value, maxsplit=1, flags=re.I)[0]
-            if not re.search(r"\b(?:hay|hoặc)\b", value, re.I):
-                result = value.strip()
+        if not match or VISIT.search(clause) or PAST_RESIDENCE.search(clause):
+            continue
+        group = 1 if match[1] else 2
+        declaration = clause[match.start():match.start(group)]
+        explicit_home = re.search(r"\b(?:sống|chuyển|nơi ở)\b", declaration, re.I)
+        if not explicit_home and TEMPORARY_CONTEXT.search(clause):
+            continue
+        value = re.split(r"\s+(?:và|trong|để)\s+", match[group], maxsplit=1, flags=re.I)[0]
+        if not re.search(r"\b(?:hay|hoặc)\b", value, re.I):
+            result = value.strip()
     return result
 
 

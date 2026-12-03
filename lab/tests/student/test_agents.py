@@ -49,6 +49,15 @@ def test_zero_recent_preserves_current_prompt(tmp_path):
     ("Bạn nhớ giúp mình xem mình ở Hà Nội hay Huế nhé.", "Huế"),
     ("Mình ở Hà Nội hai ngày để gặp khách hàng.", "Huế"),
     ("Mình ở Hải Phòng vài đêm.", "Huế"),
+    ("Hôm nay mình ở Hà Nội để tham dự hội thảo.", "Huế"),
+    ("Sáng nay tôi đang ở Bắc Ninh, để gặp đoàn khảo sát.", "Huế"),
+    ("Mình ở Hà Nội để xem triển lãm.", "Huế"),
+    ("Bạn có nhớ mình sống ở Đà Nẵng không", "Huế"),
+    ("Bạn còn nhớ tôi ở Bắc Ninh không nhỉ.", "Huế"),
+    ("Mình sống ở Đà Nẵng đúng không.", "Huế"),
+    ("Trước đây mình sống ở Bắc Ninh.", "Huế"),
+    ("Hôm nay mình đã chuyển đến Đà Lạt để sống gần gia đình.", "Đà Lạt"),
+    ("Mình sống ở Đà Lạt, nhưng hôm nay mình ở Hà Nội để tham dự hội thảo.", "Đà Lạt"),
 ])
 def test_residence_after_restart(tmp_path, message, expected):
     cfg = make_config(tmp_path)

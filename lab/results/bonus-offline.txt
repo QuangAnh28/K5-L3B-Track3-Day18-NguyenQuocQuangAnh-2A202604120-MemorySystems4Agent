@@ -4,4 +4,4 @@ B1 threshold=0.3 fresh recall=- Nơi ở hiện tại: Lào Cai
 .B2 ttl_days=7 reconfirm_day_5=False day_8='- Tên: An'
 .B2 ttl_days=7 reconfirm_day_5=True day_8='- Tên: An\n- Đồ uống yêu thích: trà sen'
 .
-5 passed, 13 deselected in 0.55s
+5 passed, 22 deselected in 0.76s

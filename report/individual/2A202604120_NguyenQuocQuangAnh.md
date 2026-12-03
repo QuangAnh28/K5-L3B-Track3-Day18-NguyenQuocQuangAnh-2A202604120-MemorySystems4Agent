@@ -1,12 +1,11 @@
-# Báo cáo cá nhân · Memory Systems for AI Agent
+# Báo cáo cá nhân — Day18 Track3: Memory Systems for AI Agent
 
-Nguyễn Quốc Quang Anh · MSSV 2A202604120 · K5, L34, Track 3, Day 18
+## Thông tin và cách tái hiện
 
-## Môi trường và cách tái hiện
-
-Windows, Python 3.14.10, chế độ offline. Phiên bản mã và test đã chạy là `7e15ad8651f9f8248692316daadc4cb896c7757e`. [Repo cá nhân](https://github.com/QuangAnh28/K5-L3B-Track3-Day18-NguyenQuocQuangAnh-2A202604120-MemorySystems4Agent)
-
-Chạy từ thư mục gốc với cấu hình mặc định (ngưỡng nén 600 token, giữ 4 tin gần nhất).
+- **Họ và tên:** Nguyễn Quốc Quang Anh
+- **MSSV:** 2A202604120
+- **Link repo và commit code đã chạy:** `33415eece7a96bbceb8d05256acb471f39b37e94`. [Repo cá nhân](https://github.com/QuangAnh28/K5-L3B-Track3-Day18-NguyenQuocQuangAnh-2A202604120-MemorySystems4Agent)
+- **Python, hệ điều hành, lệnh cài đặt và chạy:** Python 3.14.10, Windows. Chạy các lệnh dưới đây từ thư mục gốc của repo trong môi trường Python của lab. Benchmark mặc định chạy offline.
 
 ```powershell
 python -m pip install -r lab/config/requirements.txt
@@ -15,68 +14,67 @@ python lab/tools/test_lab.py lab/tests/autograder -q
 python lab/tools/test_lab.py lab/tests/student -q
 python lab/tools/test_lab.py -q
 python lab/src/benchmark.py
+python lab/src/benchmark.py
 ```
 
-## Thiết kế bộ nhớ
+## Thiết kế CP1–CP3
 
-- **Trong phiên.** Baseline giữ các tin user/assistant theo cặp user và thread. Khi được hỏi, agent tìm các thuộc tính trong những lời người dùng đã nói. Mở thread mới thì danh sách này rỗng.
-- **Qua phiên.** Advanced trích các thuộc tính từ lời khẳng định tiếng Việt bằng `accepted_updates`, ghi mỗi trường một dòng Markdown và đọc lại từ đĩa ở lượt sau. Tên hay nơi ở mới thay giá trị cũ. Yêu cầu về giọng văn hoặc định dạng có thể bổ sung cho nhau nên giữ tối đa bốn chỉ dẫn gần nhất. Câu hỏi và câu đùa được lọc trước khi cập nhật. ID đơn giản dùng tên thư mục dễ đọc, ID đặc biệt dùng tên thư mục tạo từ hàm băm hoặc bị từ chối. Đường dẫn cuối phải nằm trong thư mục hồ sơ.
-- **Trong luồng dài.** `CompactMemoryManager.append` cộng kích thước summary và các tin. Khi vượt ngưỡng và có tin cũ để nén, manager giữ nguyên phần gần nhất, gộp fact vào summary trước và giữ tối đa sáu ghi chú ngắn. Mỗi lần nén thật tăng bộ đếm của thread. Khi trả lời, hồ sơ người dùng được ưu tiên để một summary cũ không khôi phục fact đã đính chính.
+**CP1 · Lưu hồ sơ và nén lịch sử.** `UserProfileStore` lưu mỗi người dùng vào một tệp `User.md`, mỗi dòng có dạng `- Tên trường: giá trị`. Hàm `path_for` từ chối ID chứa dấu phân cách đường dẫn, dùng hàm băm cho ID cần chuẩn hóa và kiểm tra đường dẫn cuối vẫn nằm trong thư mục hồ sơ. Hàm `edit_text` thay đúng lần xuất hiện đầu tiên, giữ nguyên các ký tự xuống dòng còn lại. Hai agent dùng chung `estimate_tokens`: bỏ khoảng trắng hai đầu, lấy số ký tự chia bốn rồi làm tròn lên. [Mã lưu trữ và ước lượng token](../../lab/src/memory_store.py)
 
-## Benchmark
+Mỗi thread có lịch sử gần, bản tóm tắt và bộ đếm số lần nén riêng. Với cấu hình mặc định, khi tổng ước lượng của lịch sử và bản tóm tắt vượt 600 token, `CompactMemoryManager.append` giữ nguyên tối đa bốn tin mới nhất. Hàm `summarize_messages` gộp thông tin cũ vào bản tóm tắt trước đó và giữ tối đa sáu ghi chú ngắn.
 
-Mỗi agent bắt đầu mỗi bộ dữ liệu bằng thư mục tạm mới. Sau mỗi hội thoại, runner hỏi ngay từng câu recall trong một thread trống riêng. Hồ sơ được giữ giữa các hội thoại cùng bộ. Hai lần chạy độc lập cho bảng giống nhau từng dòng. [Log benchmark](../../lab/results/benchmark.txt)
+**CP2 · Baseline.** `BaselineAgent.reply` dùng cặp ID người dùng và ID thread để lấy lịch sử trong RAM. Agent có thể trả lời tên người dùng ngay trong thread đã được giới thiệu. Khi mở thread mới, lịch sử bắt đầu rỗng. [Mã Baseline](../../lab/src/agent_baseline.py)
 
-### Standard · 10 hội thoại, 101 lượt dạy, 14 câu hỏi lại
+**CP3 · Advanced.** `accepted_updates` trích thông tin từ lời khẳng định. Khi người dùng đính chính nơi ở, giá trị mới thay giá trị cũ. Câu hỏi nhắc lại, câu đùa và địa điểm đi họp được lọc trước khi ghi. Ở mỗi lượt, Advanced kết hợp hồ sơ, bản tóm tắt và lịch sử gần. Khi tạo lại agent với cùng thư mục dữ liệu, agent đọc được hồ sơ đã ghi cho đúng người dùng. [Mã Advanced](../../lab/src/agent_advanced.py)
 
-| Agent | Token hội thoại | Token prompt | Recall | Quality /5 | Hồ sơ tăng (byte) | Số lần nén |
-|---|---:|---:|---:|---:|---:|---:|
-| Baseline | 2338 | 10838 | 0.000 | 0.000 | 0 | 0 |
-| Advanced | 2563 | 21280 | 1.000 | 5.000 | 525 | 0 |
+## Hai bảng benchmark CP4
 
-### Long-context stress · 1 hội thoại, 16 lượt dạy, 3 câu hỏi lại
+**Standard · 10 hội thoại, 101 lượt dạy, 14 câu hỏi lại**
 
-| Agent | Token hội thoại | Token prompt | Recall | Quality /5 | Hồ sơ tăng (byte) | Số lần nén |
-|---|---:|---:|---:|---:|---:|---:|
-| Baseline | 2520 | 21397 | 0.000 | 0.000 | 0 | 0 |
-| Advanced | 2659 | 9109 | 1.000 | 5.000 | 493 | 9 |
+| Agent | Agent tokens only | Prompt tokens processed | Cross-session recall | Response quality | Memory growth (bytes) | Compactions |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline | 2341 | 10865 | 0.000 | 0.000 | 0 | 0 |
+| Advanced | 2566 | 21307 | 1.000 | 5.000 | 525 | 0 |
 
-### Cách tính và diễn giải
+**Long-context stress · 1 hội thoại, 16 lượt dạy, 3 câu hỏi lại**
 
-Mỗi đoạn văn bản có số token ước lượng bằng số ký tự sau khi bỏ khoảng trắng hai đầu chia bốn, làm tròn lên. Token hội thoại cộng lời user và phản hồi mỗi lượt một lần. Token prompt cộng lịch sử thực sự đưa vào từng lượt, gồm cả hồ sơ và summary nếu có. Tin user hiện tại đã nằm trong lịch sử. Tất cả bộ đếm gồm cả thread recall. Dung lượng tăng là chênh lệch tổng số byte các file hồ sơ trước và sau suite.
+| Agent | Agent tokens only | Prompt tokens processed | Cross-session recall | Response quality | Memory growth (bytes) | Compactions |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline | 2557 | 21656 | 0.000 | 0.000 | 0 | 0 |
+| Advanced | 2696 | 9126 | 1.000 | 5.000 | 493 | 11 |
 
-Chuẩn hóa NFC và casefold trước khi tìm chuỗi đáp án. Recall từng câu bằng 1 khi đủ mọi chuỗi, 0,5 khi khớp một phần, 0 khi không khớp. Quality bằng 5 nhân số chuỗi khớp chia số chuỗi kỳ vọng. Danh sách rỗng cho 0 ở cả hai phép đo. Điểm bảng là trung bình theo câu. Chỉ bộ chấm đọc đáp án.
+Hai agent nhận cùng hội thoại theo cùng thứ tự. Mỗi cặp agent và bộ dữ liệu bắt đầu với thư mục tạm mới. Sau từng hội thoại, mỗi câu hỏi lại dùng một thread mới. Hai lần chạy độc lập cho kết quả giống nhau từng dòng. [Log hai bảng](../../lab/results/benchmark.txt)
 
-Ở Standard, Advanced xử lý thêm 10.442 token prompt vì mỗi lượt đọc lại hồ sơ, còn lịch sử từng thread đủ ngắn để chưa cần nén. Ở Stress, Advanced ghi thêm 493 byte và nén 9 lần. Tổng prompt giảm 12.288 token (57,4%) dù token hội thoại tăng 139. Chi phí đọc lại lịch sử ở mỗi lượt giải thích vì sao hai chỉ số token biến động khác nhau.
+- **Agent tokens only** cộng token của lời người dùng và phản hồi đúng một lần mỗi lượt. **Prompt tokens processed** cộng toàn bộ ngữ cảnh đưa vào từng lượt, gồm cả tin hiện tại đúng một lần. Lịch sử được đọc lại ở lượt sau sẽ được tính tiếp.
+- **Cross-session recall** chuẩn hóa câu trả lời và chuỗi kỳ vọng bằng Unicode NFC và `casefold()`. Một câu được 1 điểm nếu khớp đủ, 0,5 nếu khớp một phần và 0 nếu không khớp. **Response quality** bằng `5 × số chuỗi khớp / số chuỗi kỳ vọng`. Khi danh sách kỳ vọng rỗng, cả hai chỉ số bằng 0. Hai cột trong bảng là điểm trung bình trên các câu hỏi lại.
+- **Memory growth (bytes)** là tổng dung lượng hồ sơ của các người dùng sau phép đo trừ dung lượng ban đầu. **Compactions** cộng số lần nén trên tất cả thread. Cả lượt dạy và lượt hỏi lại đều góp vào các bộ đếm token và số lần nén. [Mã benchmark](../../lab/src/benchmark.py)
 
-## Kiểm thử và giới hạn
+## Phân tích và test CP5
 
-Toàn bộ 65 test đạt, gồm 27 autograder, 20 test hạ tầng và 18 ca kiểm thử cá nhân. Bốn test cốt lõi lần lượt kiểm tra sửa đúng một lần trong file (và tách hai ID khác hoa/thường), bảo toàn tên và hai tin gần nhất qua nhiều lần nén, nhớ đính chính Kon Tum → Cao Bằng sau khi tạo instance mới, và so sánh prompt trên cùng 20 tin dài. Phép thử cuối đối chiếu cả Baseline lẫn Advanced với ngưỡng nén rất cao để tách hiệu ứng của thao tác nén. [Log autograder](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt)
+Ở Standard, Advanced nhớ đủ thông tin cho 14/14 câu hỏi lại, đổi lại phải đọc hồ sơ ở từng lượt. Các thread ngắn chưa cần nén nên Advanced xử lý thêm **10.442 token prompt** và hồ sơ tăng **525 byte**. Ở Stress, lịch sử dài làm Baseline phải đọc lại nhiều nội dung hơn. Sau 11 lần nén, Advanced dùng **9.126** token prompt so với **21.656** của Baseline, giảm **57,9%**. Hồ sơ tăng **493 byte** và agent vẫn nhớ đủ dữ kiện cho cả ba câu hỏi lại.
 
-Ở lần chạy đầu, yêu cầu nhắc lại nằm giữa câu bị coi là lời kể, còn yêu cầu bổ sung định dạng bullet ghi đè sở thích ngắn gọn. Sau khi nhận diện lời yêu cầu giữa câu và gộp các chỉ dẫn trình bày, recall Standard tăng từ 0,893 lên 1,000 và Stress từ 0,667 lên 1,000.
+**Bốn test cá nhân cốt lõi** kiểm tra các hành vi sau. [Mã kiểm thử](../../lab/tests/student/test_agents.py)
 
-Điểm tuyệt đối chỉ phản ánh 17 câu hỏi mẫu. Một câu chứa cả fact sai và đúng vẫn có thể khớp đủ chuỗi. Test đính chính kiểm tra thêm sự vắng mặt của giá trị cũ. Regex có thể hiểu sai phủ định hoặc bỏ sót cách diễn đạt mới, các chỉ dẫn style tích lũy có thể mâu thuẫn, và summary bị giới hạn độ dài có thể mất chi tiết tin tức. Estimator mô phỏng mức xử lý ngữ cảnh, không đo hóa đơn hay chất lượng của một LLM thật.
+1. Ghi và đọc lại `User.md`, sửa lần xuất hiện đầu tiên và kiểm tra hai ID khác hoa/thường có hồ sơ riêng.
+2. Ép nén nhiều lần, kiểm tra tên đã nói từ đầu còn trong bản tóm tắt và hai tin gần nhất vẫn đúng nội dung, thứ tự.
+3. Dạy nơi ở Kon Tum rồi đính chính sang Cao Bằng. Khởi tạo lại Advanced và hỏi trong thread mới để kiểm tra câu trả lời chứa Cao Bằng, loại được Kon Tum và tách biệt người dùng khác.
+4. Cho các agent nhận cùng 20 tin dài. So sánh Advanced với Baseline và với chính Advanced khi tăng ngưỡng đủ cao để tránh nén.
 
-## Sửa lỗi và kiểm chứng phần mở rộng
+**Lỗi tìm được ngoài dataset.** Với câu “Mình không còn sống ở Huế nữa, giờ sống ở Đà Lạt”, bản trước vẫn giữ Huế vì vế sau lược chủ ngữ. Hàm `residence_update` được sửa để xét từng vế và nhận diện nơi ở mới. Test tạo lại agent rồi kiểm tra câu trả lời chỉ ghi Đà Lạt. Chín ca bổ sung kiểm tra câu hỏi thiếu dấu hỏi, nơi ở cũ, chuyến đi có mục đích, chuyển nhà và câu có cả nơi ở lẫn địa điểm tạm thời. Sau khi tạo lại agent, chuyến đi hội thảo tại Hà Nội giữ nguyên hồ sơ Huế, còn lời xác nhận chuyển đến Đà Lạt cập nhật đúng địa chỉ mới. Các ca khác kiểm tra chuyến gặp khách hàng, mã đơn hàng QK42 sau khi nén, hồ sơ dùng cả CRLF và LF, và trường hợp `keep_messages=0`. Tổng cộng đạt **74/74 test** gồm 27 autograder, 27 ca cá nhân và 20 test hạ tầng. Checker xác nhận **39/39 tệp khóa** khớp. [Log autograder](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt)
 
-Hồ sơ có thể chứa cả CRLF và LF. Test C2 so khớp cả chuỗi đọc lại lẫn byte trên đĩa sau khi sửa. Với C3, khi đặt `keep_messages=0`, agent dùng nguyên câu hỏi ở lượt hiện tại đúng một lần và nén hết phần recent khi vượt ngưỡng. Với C6, các ca ngoài dataset kiểm tra câu đính chính lược chủ ngữ, câu nhờ nhớ lại hai địa danh và chuyến thăm có thời hạn. Sau khi khởi tạo lại, agent chỉ trả về nơi ở được xác nhận gần nhất.
+Recall có thể đạt 1 ngay cả khi câu trả lời chứa cả nơi ở cũ lẫn mới. Vì vậy test đính chính còn kiểm tra giá trị cũ vắng mặt. Việc giới hạn độ dài ghi chú cũng có thể làm mất một chi tiết ở cuối tin nhắn. Hai bảng chỉ đo mức khớp chuỗi và số token ước lượng trên dữ liệu của lab.
 
-**C3 và C6.** Test hồi quy ép tin nhắn của assistant chứa mã đơn hàng QK42 rời khỏi phần recent. Mã vẫn nằm trong summary sau khi nén. Test thứ hai dạy nơi ở Huế và nghề giáo viên rồi đưa vào chuyến họp tại Hà Nội và câu nói đùa về nghề bác sĩ. Instance mới vẫn trả lời Huế và giáo viên, cả hai giá trị gây nhiễu đều vắng mặt. [Log test cá nhân](../../lab/results/pytest-student.txt)
+## Bonus và tự đánh giá
 
-**B1 · Ngưỡng tin cậy.** Câu khẳng định được gán 1,0 và câu thể hiện phỏng đoán hoặc dự định được gán 0,4. Đây là quy tắc theo ngôn từ. Hai lần chạy đều bắt đầu với “Tôi sống ở Huế”, sau đó nhận “Tôi có thể chuyển đến Lào Cai”. Khi ngưỡng là 0,3, agent tạo lại đọc Lào Cai. Tại ngưỡng mặc định 0,7, hồ sơ vẫn ghi Huế. Ngưỡng cao tránh lưu nhầm dự định thành sự thật nhưng có thể bỏ sót lời xác nhận diễn đạt dè dặt. Đặt ngưỡng bằng biến môi trường `PROFILE_CONFIDENCE_THRESHOLD`. [Log B1 và B2](../../lab/results/bonus-offline.txt)
+| Mục | Phép đối chứng và kết quả | Tự chấm |
+|---|---|---:|
+| B1 · Ngưỡng tin cậy | Cùng học “Tôi sống ở Huế” rồi nghe “Tôi có thể chuyển đến Lào Cai”. Ngưỡng 0,3 ghi Lào Cai, ngưỡng 0,7 giữ Huế. Ngưỡng cao giảm nguy cơ lưu nhầm dự định nhưng có thể bỏ sót lời xác nhận dè dặt. | 3/3 |
+| B2 · Hết hạn sở thích | Tại ngày 8, agent vẫn nhớ trà sen khi tắt hết hạn. Với hạn 7 ngày, agent quên sở thích này, trừ khi người dùng xác nhận lại ở ngày 5. Cả ba lần đều nhớ tên An. Cách này loại được sở thích cũ nhưng có thể xóa sở thích vẫn đúng nếu ít được nhắc. | 3/3 |
+| B3 · Model thật | Trong cả chế độ offline và live, Advanced nhớ tên giả Mina sau khi tạo instance mới, Baseline đạt recall 0. Qwen trả lời “My name is Mina.”, khớp tên nhưng dùng sai ngôi. Ở chế độ live, Advanced dùng 110 input token cho hai lượt, Baseline dùng 74. Chạy trên CPU cục bộ có chi phí thời gian và bộ nhớ, phí API bằng 0. | 4/4 |
 
-**B2 · Hết hạn sở thích.** Đặt `LAB_PREFERENCE_TTL_DAYS=7` để sở thích hết hiệu lực ở lần truy cập đầu tiên sau bảy ngày kể từ lần xác nhận gần nhất. Giá trị 0 tắt cơ chế, là mặc định cho benchmark core. Trong hồ sơ, thời điểm được lưu cùng thuộc tính và được loại khỏi nội dung đưa vào prompt. Đồng hồ giả lập trong test cho kết quả ở ngày 8: tắt decay thì vẫn nhớ trà sen; bật bảy ngày thì quên; bật bảy ngày và xác nhận lại ở ngày 5 thì nhớ. Cả ba lần vẫn nhớ tên An sau khi khởi tạo lại. Cơ chế này giảm sở thích lỗi thời nhưng có thể làm quên một sở thích còn đúng mà người dùng ít nhắc. Lịch sử trong thread riêng vẫn có thể chứa lời đã nói trước đó. Tái hiện cả hai phép thử bằng `python lab/tools/test_lab.py lab/tests/student -k bonus -q -s`.
+B1 dùng `PROFILE_CONFIDENCE_THRESHOLD`, B2 dùng `LAB_PREFERENCE_TTL_DAYS` và đồng hồ giả lập để tái hiện ngày xác nhận. Chạy `python lab/tools/test_lab.py lab/tests/student -k bonus -q -s` để xem từng đối chứng. [Log B1 và B2](../../lab/results/bonus-offline.txt)
 
-**B3 · Model thật trên CPU.** Dùng provider `custom`, llama.cpp bản b12774, Qwen2.5-0.5B-Instruct bản Q4_K_M và langchain-openai 1.8.5. Cả bốn nhánh cùng học tên giả Mina rồi trả lời ở một instance và thread mới. [Model của Qwen](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) · [Bản phát hành llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b12774)
-
-| Chế độ | Agent | Điểm recall | Input token do provider báo, lượt học + hỏi |
-|---|---|---:|---|
-| Offline | Baseline | 0 | Không gọi provider |
-| Offline | Advanced | 1 | Không gọi provider |
-| Live | Baseline | 0 | 35 + 39 |
-| Live | Advanced | 1 | 53 + 57 |
-
-Model thật đọc được tên trong hồ sơ Advanced. Câu “My name is Mina.” chứa tên đúng nhưng dùng ngôi thứ nhất, minh họa giới hạn của điểm so khớp chuỗi. Baseline trả lời về bản thân model. Advanced dùng thêm 36 input token trên hai lượt. Máy chạy CPU cục bộ, phí API bằng 0; vẫn tiêu tốn bộ nhớ, thời gian CPU và dung lượng tải model. Đây là một hội thoại giả lập, chưa đủ để suy rộng sang truy vấn khác hoặc so tốc độ hai agent. [Log B3](../../lab/results/bonus-live.txt)
+B3 dùng Qwen2.5-0.5B-Instruct Q4_K_M qua llama.cpp b12774, provider `custom`. Log ghi phản hồi và số token cho cùng câu hỏi ở bốn cấu hình. [Log B3](../../lab/results/bonus-live.txt)
 
 Để tái hiện B3, cài `langchain-openai==1.8.5` trong venv riêng. Chạy lệnh server sau ở thư mục có model và binary, rồi chạy các lệnh Python từ root repo ở PowerShell thứ hai, dùng Python của venv live. Tệp model gốc có SHA-256 `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`.
 
@@ -92,8 +90,22 @@ $env:LAB_FORCE_OFFLINE = "0"
 python lab/src/benchmark.py --live-example
 ```
 
-## Tự đánh giá và nguồn
+**Điểm tự chấm theo rubric**
 
-Tự đánh giá theo bằng chứng trên: C1 5/5, C2 10/10, C3 15/15, C4 10/10, C5 15/15, C6 10/10, C7 10/10, C8 10/10, C9 5/5, C10 10/10. Tổng đề xuất 100/100, chờ coach đánh giá code, báo cáo và phần giải thích cá nhân. Bonus đề xuất 10/10, gồm B1 3/3, B2 3/3 và B3 4/4 theo các phép đối chứng ở mục trên.
+| Nhóm | Điểm từng tiêu chí | Tổng |
+|---|---|---:|
+| CP1 | C1 5/5 · C2 10/10 · C3 15/15 | 30/30 |
+| CP2 | C4 10/10 | 10/10 |
+| CP3 | C5 15/15 · C6 10/10 | 25/25 |
+| CP4 | C7 10/10 · C8 10/10 | 20/20 |
+| CP5 | C9 5/5 · C10 10/10 | 15/15 |
+| **Phần bắt buộc** | **C1–C10** | **100/100** |
+| **Bonus** | **B1 3/3 · B2 3/3 · B3 4/4** | **10/10** |
 
-OpenAI Codex đã đọc scaffold, triển khai mã và test cá nhân, chạy kiểm thử, phân tích lỗi recall và soạn báo cáo từ log thực tế. Các bước kiểm chứng nêu trên do Codex thực hiện trên máy của sinh viên. Nguồn thiết kế và tiêu chí là [hợp đồng của lab](../../docs/contracts.md), [hướng dẫn](../../docs/student_guide.md) và [rubric](../../docs/RUBRIC.md).
+Phần đánh giá live mới có một tình huống nhớ tên. Khả năng xử lý các cách diễn đạt tiếng Việt ngoài các ca đã thử và chất lượng hội thoại dài với model thật vẫn cần thêm dữ liệu để đánh giá.
+
+## AI, tài liệu tham khảo và khó khăn
+
+**Vai trò của AI.** OpenAI Codex đã đọc đề, hướng dẫn triển khai mã, phân tích lỗi và biên soạn báo cáo. Các bước kiểm chứng gồm chạy checker, bộ test, lặp benchmark với trạng thái sạch và đối chiếu bản ghi live. Khó khăn chính là xác định khi nào một địa danh thực sự thay thế nơi ở hiện tại. Quyết định thiết kế là chỉ cập nhật hồ sơ khi nhận diện được lời khẳng định, sau đó kiểm tra bằng cách hỏi lại trong một instance mới.
+
+**Tài liệu tham khảo.** Hợp đồng của lab quy định giao diện và phép đo. Rubric được dùng để đối chiếu từng tiêu chí. Demo live dùng bản model và runtime ghi trong mục bonus. [Hợp đồng](../../docs/contracts.md) · [Hướng dẫn thực hành](../../docs/student_guide.md) · [Rubric](../../docs/RUBRIC.md) · [Model Qwen](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) · [llama.cpp b12774](https://github.com/ggml-org/llama.cpp/releases/tag/b12774)

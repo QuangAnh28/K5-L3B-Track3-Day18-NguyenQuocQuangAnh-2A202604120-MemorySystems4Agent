@@ -4,7 +4,7 @@ Nguyễn Quốc Quang Anh · MSSV 2A202604120 · K5, L34, Track 3, Day 18
 
 ## Môi trường và cách tái hiện
 
-Windows, Python 3.14.10, chế độ offline. Phiên bản mã và test đã chạy là `a958ba169574439074dcc073012848a30c4cbd9a`. [Repo cá nhân](https://github.com/QuangAnh28/K5-L3B-Track3-Day18-NguyenQuocQuangAnh-2A202604120-MemorySystems4Agent)
+Windows, Python 3.14.10, chế độ offline. Phiên bản mã và test đã chạy là `7e15ad8651f9f8248692316daadc4cb896c7757e`. [Repo cá nhân](https://github.com/QuangAnh28/K5-L3B-Track3-Day18-NguyenQuocQuangAnh-2A202604120-MemorySystems4Agent)
 
 Chạy từ thư mục gốc với cấu hình mặc định (ngưỡng nén 600 token, giữ 4 tin gần nhất).
 
@@ -38,8 +38,8 @@ Mỗi agent bắt đầu mỗi bộ dữ liệu bằng thư mục tạm mới. S
 
 | Agent | Token hội thoại | Token prompt | Recall | Quality /5 | Hồ sơ tăng (byte) | Số lần nén |
 |---|---:|---:|---:|---:|---:|---:|
-| Baseline | 2498 | 21199 | 0.000 | 0.000 | 0 | 0 |
-| Advanced | 2637 | 9074 | 1.000 | 5.000 | 493 | 7 |
+| Baseline | 2520 | 21397 | 0.000 | 0.000 | 0 | 0 |
+| Advanced | 2659 | 9109 | 1.000 | 5.000 | 493 | 9 |
 
 ### Cách tính và diễn giải
 
@@ -47,17 +47,19 @@ Mỗi đoạn văn bản có số token ước lượng bằng số ký tự sau
 
 Chuẩn hóa NFC và casefold trước khi tìm chuỗi đáp án. Recall từng câu bằng 1 khi đủ mọi chuỗi, 0,5 khi khớp một phần, 0 khi không khớp. Quality bằng 5 nhân số chuỗi khớp chia số chuỗi kỳ vọng. Danh sách rỗng cho 0 ở cả hai phép đo. Điểm bảng là trung bình theo câu. Chỉ bộ chấm đọc đáp án.
 
-Ở Standard, Advanced xử lý thêm 10.442 token prompt vì mỗi lượt đọc lại hồ sơ, còn lịch sử từng thread đủ ngắn để chưa cần nén. Ở Stress, Advanced ghi thêm 493 byte và nén 7 lần. Tổng prompt giảm 12.125 token (57,2%) dù token hội thoại tăng 139. Chi phí đọc lại lịch sử ở mỗi lượt giải thích vì sao hai chỉ số token biến động khác nhau.
+Ở Standard, Advanced xử lý thêm 10.442 token prompt vì mỗi lượt đọc lại hồ sơ, còn lịch sử từng thread đủ ngắn để chưa cần nén. Ở Stress, Advanced ghi thêm 493 byte và nén 9 lần. Tổng prompt giảm 12.288 token (57,4%) dù token hội thoại tăng 139. Chi phí đọc lại lịch sử ở mỗi lượt giải thích vì sao hai chỉ số token biến động khác nhau.
 
 ## Kiểm thử và giới hạn
 
-Toàn bộ 58 test đạt, gồm 27 autograder, 20 test hạ tầng và 11 ca kiểm thử cá nhân. Bốn test cốt lõi lần lượt kiểm tra sửa đúng một lần trong file (và tách hai ID khác hoa/thường), bảo toàn tên và hai tin gần nhất qua nhiều lần nén, nhớ đính chính Kon Tum → Cao Bằng sau khi tạo instance mới, và so sánh prompt trên cùng 20 tin dài. Phép thử cuối đối chiếu cả Baseline lẫn Advanced với ngưỡng nén rất cao để tách hiệu ứng của thao tác nén. [Log autograder](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt)
+Toàn bộ 65 test đạt, gồm 27 autograder, 20 test hạ tầng và 18 ca kiểm thử cá nhân. Bốn test cốt lõi lần lượt kiểm tra sửa đúng một lần trong file (và tách hai ID khác hoa/thường), bảo toàn tên và hai tin gần nhất qua nhiều lần nén, nhớ đính chính Kon Tum → Cao Bằng sau khi tạo instance mới, và so sánh prompt trên cùng 20 tin dài. Phép thử cuối đối chiếu cả Baseline lẫn Advanced với ngưỡng nén rất cao để tách hiệu ứng của thao tác nén. [Log autograder](../../lab/results/pytest-core.txt) · [Log test cá nhân](../../lab/results/pytest-student.txt)
 
 Ở lần chạy đầu, yêu cầu nhắc lại nằm giữa câu bị coi là lời kể, còn yêu cầu bổ sung định dạng bullet ghi đè sở thích ngắn gọn. Sau khi nhận diện lời yêu cầu giữa câu và gộp các chỉ dẫn trình bày, recall Standard tăng từ 0,893 lên 1,000 và Stress từ 0,667 lên 1,000.
 
 Điểm tuyệt đối chỉ phản ánh 17 câu hỏi mẫu. Một câu chứa cả fact sai và đúng vẫn có thể khớp đủ chuỗi. Test đính chính kiểm tra thêm sự vắng mặt của giá trị cũ. Regex có thể hiểu sai phủ định hoặc bỏ sót cách diễn đạt mới, các chỉ dẫn style tích lũy có thể mâu thuẫn, và summary bị giới hạn độ dài có thể mất chi tiết tin tức. Estimator mô phỏng mức xử lý ngữ cảnh, không đo hóa đơn hay chất lượng của một LLM thật.
 
 ## Sửa lỗi và kiểm chứng phần mở rộng
+
+Hồ sơ có thể chứa cả CRLF và LF. Test C2 so khớp cả chuỗi đọc lại lẫn byte trên đĩa sau khi sửa. Với C3, khi đặt `keep_messages=0`, agent dùng nguyên câu hỏi ở lượt hiện tại đúng một lần và nén hết phần recent khi vượt ngưỡng. Với C6, các ca ngoài dataset kiểm tra câu đính chính lược chủ ngữ, câu nhờ nhớ lại hai địa danh và chuyến thăm có thời hạn. Sau khi khởi tạo lại, agent chỉ trả về nơi ở được xác nhận gần nhất.
 
 **C3 và C6.** Test hồi quy ép tin nhắn của assistant chứa mã đơn hàng QK42 rời khỏi phần recent. Mã vẫn nằm trong summary sau khi nén. Test thứ hai dạy nơi ở Huế và nghề giáo viên rồi đưa vào chuyến họp tại Hà Nội và câu nói đùa về nghề bác sĩ. Instance mới vẫn trả lời Huế và giáo viên, cả hai giá trị gây nhiễu đều vắng mặt. [Log test cá nhân](../../lab/results/pytest-student.txt)
 
